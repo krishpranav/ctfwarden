@@ -1,0 +1,13 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000000",
+  "transcript_path": "/home/agent/.claude/projects/workspace/session.jsonl",
+  "cwd": "/workspace",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "nmap -sV 10.10.10.3",
+    "description": "Scan target services"
+  },
+  "tool_use_id": "toolu_01EXAMPLE"
+}

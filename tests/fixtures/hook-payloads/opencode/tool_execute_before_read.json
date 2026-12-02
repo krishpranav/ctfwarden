@@ -1,0 +1,7 @@
+{
+  "tool": "read",
+  "args": {
+    "filePath": "/workspace/notes-10.10.10.99.md"
+  },
+  "cwd": "/workspace"
+}

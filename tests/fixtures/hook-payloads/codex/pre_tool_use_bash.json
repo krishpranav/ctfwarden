@@ -1,0 +1,14 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": null,
+  "cwd": "/workspace",
+  "hook_event_name": "PreToolUse",
+  "model": "example-model",
+  "permission_mode": "default",
+  "turn_id": "turn-0001",
+  "tool_name": "Bash",
+  "tool_use_id": "call_0001",
+  "tool_input": {
+    "command": "nmap -sV 10.10.10.3"
+  }
+}
