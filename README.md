@@ -20,7 +20,21 @@ and refuses to report a flag it cannot prove. ctfwarden adds exactly that:
 - **Structured workflow** — stages, checkpoints, stuck detection, coach (hint-only) mode,
   spoiler-safe writeups.
 
-See [docs/capability-matrix.md](docs/capability-matrix.md) for per-client integration details.
+See [docs/capability-matrix.md](docs/capability-matrix.md) for per-client integration details and
+[docs/state-and-flags.md](docs/state-and-flags.md) for the evidence log, flag proof levels and
+the MCP server.
+
+## Commands so far
+
+| Command | Purpose |
+|---|---|
+| `ctfw init` / `ctfw validate` | write and check `engagement.toml` (scope, platform, attestation) |
+| `ctfw guard --client …` | hook entry point: allow or deny one agent shell/fetch call |
+| `ctfw kill` / `ctfw resume` | engage or release the kill switch |
+| `ctfw status` | resume brief: stage, flags, recent denials, evidence head |
+| `ctfw evidence verify [--anchor HEAD]` | check the hash-chained evidence log |
+| `ctfw flag list\|confirm\|reject\|replay` | the flag ledger and operator verification |
+| `ctfw mcp` | MCP server (stdio) with engagement and flag tools for the agent |
 
 ## Acceptable use
 

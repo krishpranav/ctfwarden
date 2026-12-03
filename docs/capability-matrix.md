@@ -94,6 +94,24 @@ or `.ctf/kill`, and tools the guard does not know (MCP tools, unlisted shells) a
 In the contained sandbox the manifest and `.ctf/` are read-only to the agent, and the gateway
 enforces scope for every packet regardless of what the hooks see.
 
+## MCP server
+
+`ctfw mcp` speaks MCP over stdio. Verified 2026-12-02 with a scratch engagement and
+project-scoped config only (no global config touched):
+
+| Client | Project config | Check | Result |
+|---|---|---|---|
+| Claude Code 2.1.334 | `.mcp.json` → `{"mcpServers":{"ctfwarden":{"type":"stdio","command":"ctfw","args":["mcp"]}}}` | `claude mcp list` | connected (project servers first need approval in `claude`) |
+| Codex CLI 0.163.0 | `config.toml` → `[mcp_servers.ctfwarden]` `command = "ctfw"`, `args = ["mcp"]`, `cwd = "<engagement dir>"` | `codex mcp list` | parsed and enabled; `mcp list` does not connect |
+| Gemini CLI 0.46.0 | `.gemini/settings.json` → `mcpServers.ctfwarden` `{command, args, cwd}` | `gemini mcp list` | connected once the folder is trusted (untrusted folders disable all MCP servers) |
+| OpenCode 1.18.31 | `opencode.json` → `mcp.ctfwarden` `{"type":"local","command":["ctfw","mcp"],"enabled":true}` | `opencode mcp list` | connected |
+| MCP Python SDK 2.3.0 | stdio client | initialize, `tools/list`, every tool, ping | all responses validate; negotiated 2025-11-25 |
+
+Without `--manifest` the server finds `engagement.toml` from its working directory, which each
+client sets to the project; `ctfw install` (Phase 5) will pin `--manifest` as it does for hooks.
+The guard does not inspect MCP tool calls, and does not need to for ctfwarden's own tools: they
+only read the engagement and append records, and never touch a target.
+
 ## Open items to verify live (Phase 6)
 - Codex: whether `permissionDecisionReason` is surfaced to the model.
 - Codex: project skills directory and `--json` flag for `codex exec`.
