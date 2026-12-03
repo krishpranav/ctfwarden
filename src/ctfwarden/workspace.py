@@ -5,6 +5,8 @@
 - ``network.json``: ``{"local_addresses": [<IP>, ...]}``, addresses that belong to the sandbox
   itself (e.g. the VPN ``tun0`` callback address), written by ``ctfw up``. They count as local.
   Only private addresses are accepted, so a tampered file cannot whitelist the internet.
+- ``evidence.jsonl``: the hash-chained evidence log (:mod:`ctfwarden.evidence`): guard
+  decisions, checkpoints, flag claims and operator decisions.
 
 State is read with :func:`read_regular_file` (never follows symlinks, never blocks on a FIFO).
 In the contained sandbox ``.ctf/`` is read-only to the agent; outside it this layer is advisory.
@@ -15,11 +17,13 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from ctfwarden.errors import StateError
+from ctfwarden.evidence import EvidenceLog, EvidenceRecord
 from ctfwarden.files import read_regular_file, write_private_file
 from ctfwarden.scope.targets import IPAddress, NetworkTarget, is_public_network
 
@@ -27,6 +31,7 @@ STATE_DIRNAME = ".ctf"
 STATE_DIR_MODE = 0o700
 KILL_SWITCH_FILENAME = "kill"
 NETWORK_STATE_FILENAME = "network.json"
+EVIDENCE_FILENAME = "evidence.jsonl"
 MAX_KILL_REASON_LENGTH = 200
 MAX_STATE_FILE_BYTES = 64 * 1024
 UNKNOWN_KILL_REASON = "no reason recorded"
@@ -53,6 +58,24 @@ class Workspace:
     @property
     def network_state_path(self) -> Path:
         return self.state_dir / NETWORK_STATE_FILENAME
+
+    @property
+    def evidence_path(self) -> Path:
+        return self.state_dir / EVIDENCE_FILENAME
+
+    def evidence_log(self) -> EvidenceLog:
+        return EvidenceLog(self.evidence_path)
+
+    def record(
+        self, kind: str, data: Mapping[str, object], *, now: datetime, operator: bool = False
+    ) -> EvidenceRecord:
+        """Append one record to the evidence log, creating ``.ctf/`` if needed.
+
+        ``operator`` records (flag decisions, replays, the kill switch) may use the space the log
+        keeps in reserve, so an agent that fills the log cannot lock the operator out.
+        """
+        self.ensure_state_dir()
+        return self.evidence_log().append(kind, data, now=now, operator=operator)
 
     def ensure_state_dir(self) -> Path:
         try:

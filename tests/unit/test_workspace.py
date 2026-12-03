@@ -123,3 +123,14 @@ class TestHostileState:
         workspace.network_state_path.symlink_to(workspace.state_dir / "missing")
         with pytest.raises(StateError, match=r"network\.json"):
             workspace.local_addresses()
+
+
+class TestEvidence:
+    def test_evidence_lives_in_the_state_dir(self, workspace: Workspace) -> None:
+        assert workspace.evidence_path == workspace.state_dir / "evidence.jsonl"
+        assert workspace.evidence_log().path == workspace.evidence_path
+
+    def test_record_creates_the_state_dir_and_appends(self, workspace: Workspace) -> None:
+        record = workspace.record("note", {"n": 1}, now=NOW)
+        assert stat.S_IMODE(workspace.state_dir.stat().st_mode) == 0o700
+        assert workspace.evidence_log().records() == (record,)

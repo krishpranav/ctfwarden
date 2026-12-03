@@ -10,6 +10,9 @@ from ctfwarden.manifest.models import EngagementMode, Manifest
 from ctfwarden.scope import Scope
 from ctfwarden.scope.targets import IPAddress
 
+DECISION_KIND = "guard.decision"
+"""Evidence record kind for one guard decision (see ``ctfwarden.guard.run``)."""
+
 
 class ToolKind(StrEnum):
     SHELL = "shell"

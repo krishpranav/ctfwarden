@@ -29,8 +29,15 @@ from typing import Any
 from ctfwarden.errors import EvidenceError
 
 GENESIS = "0" * 64
-MAX_RECORD_CHARS = 16 * 1024
-"""Longest serialized record (one line, without its newline)."""
+MAX_RECORD_CHARS = 64 * 1024
+"""Longest serialized record (one line, without its newline). Every field limit in ctfwarden
+leaves its records below this, even when the text is all characters that escape to 12."""
+MAX_LOG_BYTES = 64 * 1024 * 1024
+"""Largest evidence log. Appends beyond it fail (so guarded calls are denied) and a larger file
+is never read into memory: a looping agent cannot exhaust the operator's disk or memory."""
+OPERATOR_RESERVE_BYTES = 1024 * 1024
+"""Kept free for operator records (flag decisions, replays, the kill switch): agent-driven
+records stop this far short of ``MAX_LOG_BYTES``, so a full log never locks the operator out."""
 LOG_FILE_MODE = 0o600
 KIND_PATTERN = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 _DIGEST_RE = re.compile(r"[0-9a-f]{64}")
@@ -65,6 +72,21 @@ def _canonical(value: object) -> str:
     return json.dumps(
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
     )
+
+
+def stored_length(text: str) -> int:
+    """How many characters ``text`` takes up in a record (JSON-escaped, ASCII only)."""
+    return len(_canonical(text)) - 2
+
+
+def clip_stored(text: str, limit: int) -> str:
+    """The longest prefix of ``text`` whose stored length is at most ``limit``."""
+    used = 0
+    for end, character in enumerate(text):
+        used += stored_length(character)
+        if used > limit:
+            return text[:end]
+    return text
 
 
 def _digest(body: Mapping[str, object]) -> str:
@@ -143,7 +165,9 @@ def _write_all(descriptor: int, payload: bytes) -> None:
 class EvidenceLog:
     path: Path
 
-    def append(self, kind: str, data: Mapping[str, object], *, now: datetime) -> EvidenceRecord:
+    def append(
+        self, kind: str, data: Mapping[str, object], *, now: datetime, operator: bool = False
+    ) -> EvidenceRecord:
         if KIND_PATTERN.fullmatch(kind) is None:
             raise EvidenceError(f"evidence kind {kind!r} must match {KIND_PATTERN.pattern}")
         payload = _normalized(data)
@@ -151,10 +175,17 @@ class EvidenceLog:
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX)
             seq, prev = self._next_position(descriptor)
+            size = os.fstat(descriptor).st_size
             record = _seal(seq=seq, at=now.isoformat(), kind=kind, data=payload, prev=prev)
             line = _serialize(record)
             if len(line) > MAX_RECORD_CHARS:
                 raise EvidenceError(f"evidence record too large ({len(line)} characters)")
+            limit = MAX_LOG_BYTES if operator else MAX_LOG_BYTES - OPERATOR_RESERVE_BYTES
+            if size + len(line) + 1 > limit:
+                raise EvidenceError(
+                    f"evidence log is full ({MAX_LOG_BYTES} bytes); archive this engagement "
+                    "directory and start a new one"
+                )
             _write_all(descriptor, (line + "\n").encode("ascii"))
             os.fsync(descriptor)
         except OSError as error:
@@ -216,9 +247,11 @@ class EvidenceLog:
         descriptor = self._open(os.O_RDONLY)
         try:
             with os.fdopen(descriptor, "rb", closefd=False) as handle:
-                raw = handle.read()
+                raw = handle.read(MAX_LOG_BYTES + 1)
         finally:
             os.close(descriptor)
+        if len(raw) > MAX_LOG_BYTES:
+            raise EvidenceError(f"evidence log {self.path} is larger than {MAX_LOG_BYTES} bytes")
         try:
             return raw.decode("ascii")
         except UnicodeDecodeError as error:

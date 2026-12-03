@@ -2,6 +2,9 @@
 
 A crash must not become an allow: Claude Code treats exit 1 as a non-blocking error and Gemini
 CLI treats non-JSON output as allow. Every failure is therefore rendered as a denial.
+
+Inside an engagement every shell or fetch decision is appended to the evidence log as a
+``guard.decision`` record; an allow that cannot be recorded becomes a deny.
 """
 
 from __future__ import annotations
@@ -18,7 +21,16 @@ from ctfwarden.errors import CtfwardenError, HookPayloadError
 from ctfwarden.guard import messages
 from ctfwarden.guard.clients import ClientSpec
 from ctfwarden.guard.decision import evaluate
-from ctfwarden.guard.model import ALLOW, Decision, GuardPolicy, ToolCall, ToolKind
+from ctfwarden.guard.log import decision_data
+from ctfwarden.guard.model import (
+    ALLOW,
+    DECISION_KIND,
+    Decision,
+    GuardPolicy,
+    ToolCall,
+    ToolKind,
+    Verdict,
+)
 from ctfwarden.manifest import MANIFEST_ENV_VAR, load_manifest, resolve_manifest_path
 from ctfwarden.workspace import Workspace
 
@@ -78,7 +90,7 @@ def _decide_safely(client: ClientSpec, raw_payload: str, env: GuardEnvironment) 
     if call.kind is ToolKind.OTHER:
         return ALLOW
     try:
-        return _decide(call, _project_dir(client, env), env)
+        return _decide(client, call, _project_dir(client, env), env)
     except CtfwardenError as error:
         return Decision.deny(messages.engagement_unavailable(error))
     except Exception as error:  # fail closed on bugs too; see module docstring
@@ -103,7 +115,9 @@ def _project_dir(client: ClientSpec, env: GuardEnvironment) -> Path:
     return env.cwd
 
 
-def _decide(call: ToolCall, project_dir: Path, env: GuardEnvironment) -> Decision:
+def _decide(
+    client: ClientSpec, call: ToolCall, project_dir: Path, env: GuardEnvironment
+) -> Decision:
     path = resolve_manifest_path(env.manifest, cwd=project_dir, environ=env.environ)
     is_explicit = env.manifest is not None or bool(env.environ.get(MANIFEST_ENV_VAR))
     if not is_explicit and not os.path.lexists(path):
@@ -115,4 +129,17 @@ def _decide(call: ToolCall, project_dir: Path, env: GuardEnvironment) -> Decisio
         kill_reason=workspace.kill_switch_reason(),
         local_addresses=workspace.local_addresses(),
     )
-    return evaluate(call, policy, now=env.now)
+    decision = evaluate(call, policy, now=env.now)
+    return _recorded(decision, client, call, workspace, env.now)
+
+
+def _recorded(
+    decision: Decision, client: ClientSpec, call: ToolCall, workspace: Workspace, now: datetime
+) -> Decision:
+    try:
+        workspace.record(DECISION_KIND, decision_data(client.name, call, decision), now=now)
+    except CtfwardenError as error:
+        if decision.verdict is Verdict.DENY:
+            return decision  # still a deny; its own reason is the more useful one
+        return Decision.deny(messages.evidence_unavailable(error))
+    return decision

@@ -67,6 +67,13 @@ def bad_payload(detail: str) -> str:
     )
 
 
+def evidence_unavailable(error: Exception) -> str:
+    return (
+        f"{PREFIX}this call could not be recorded in the evidence log ({error}). Nothing runs "
+        "unrecorded during an engagement. Stop and ask the user to run `ctfw evidence verify`."
+    )
+
+
 def engagement_unavailable(error: Exception) -> str:
     return (
         f"{PREFIX}the engagement could not be loaded: {error} Ask the user to run `ctfw validate`."
