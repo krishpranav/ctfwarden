@@ -7,7 +7,7 @@ import sys
 from collections.abc import Callable, Sequence
 
 from ctfwarden import __version__
-from ctfwarden.cli import guard, manifest, records
+from ctfwarden.cli import guard, manifest, records, server
 from ctfwarden.cli.common import EXIT_ERROR, EXIT_OK, EXIT_USAGE, err
 from ctfwarden.errors import CtfwardenError
 
@@ -26,6 +26,7 @@ def _build_parser() -> argparse.ArgumentParser:
     manifest.register(commands)
     guard.register(commands)
     records.register(commands)
+    server.register(commands)
     return parser
 
 
