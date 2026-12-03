@@ -40,6 +40,12 @@ def evaluate(call: ToolCall, policy: GuardPolicy, *, now: datetime) -> Decision:
     return ALLOW
 
 
+def names_target(text: str, policy: GuardPolicy) -> bool:
+    """Whether ``text`` refers to at least one declared in-scope target."""
+    references = extract_references(text, extra_tlds=policy.scope.host_tlds)
+    return any(standing(reference, policy) is Standing.TARGET for reference in references)
+
+
 def standing(reference: TargetReference, policy: GuardPolicy) -> Standing:
     scope = policy.scope
     if reference.kind is ReferenceKind.HOST:

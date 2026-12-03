@@ -3,13 +3,18 @@
 import os
 import stat
 import threading
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
 
 from ctfwarden.errors import FileWriteError
-from ctfwarden.files import PRIVATE_FILE_MODE, read_regular_file, write_private_file
+from ctfwarden.files import (
+    PRIVATE_FILE_MODE,
+    read_file_beneath,
+    read_regular_file,
+    write_private_file,
+)
 
 
 def _fail_fsync(_descriptor: int) -> None:
@@ -126,3 +131,38 @@ class TestReadRegularFile:
         target.write_bytes(b"\xff\xfe")
         with pytest.raises(UnicodeDecodeError):
             read_within_deadline(target)
+
+
+class TestReadFileBeneath:
+    @pytest.mark.parametrize("relative", ["../x", "/etc/hosts", "."])
+    def test_paths_must_stay_beneath_the_root(self, tmp_path: Path, relative: str) -> None:
+        with pytest.raises(OSError, match="relative path"):
+            read_file_beneath(
+                tmp_path, PurePosixPath(relative), max_bytes=10, off_limits=tmp_path / ".ctf"
+            )
+
+    def test_reads_a_plain_file(self, tmp_path: Path) -> None:
+        (tmp_path / "a").mkdir()
+        (tmp_path / "a" / "b.txt").write_bytes(b"hello")
+        data = read_file_beneath(
+            tmp_path, PurePosixPath("a/b.txt"), max_bytes=10, off_limits=tmp_path / ".ctf"
+        )
+        assert data == b"hello"
+
+    @pytest.mark.parametrize(
+        ("name", "problem"), [("fifo", "not a regular file"), ("big", "larger")]
+    )
+    def test_refuses_special_and_large_files(self, tmp_path: Path, name: str, problem: str) -> None:
+        os.mkfifo(tmp_path / "fifo")
+        (tmp_path / "big").write_bytes(b"x" * 11)
+        with pytest.raises(OSError, match=problem):
+            read_file_beneath(
+                tmp_path, PurePosixPath(name), max_bytes=10, off_limits=tmp_path / ".ctf"
+            )
+
+    def test_other_open_errors_pass_through(self, tmp_path: Path) -> None:
+        (tmp_path / "file").write_bytes(b"x")
+        with pytest.raises(NotADirectoryError):
+            read_file_beneath(
+                tmp_path, PurePosixPath("file/inner"), max_bytes=10, off_limits=tmp_path / ".ctf"
+            )
