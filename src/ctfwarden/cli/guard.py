@@ -8,8 +8,10 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ctfwarden.cli.common import EXIT_OK, Subcommands, add_manifest_option, out, workspace
+from ctfwarden.cli.common import EXIT_OK, Subcommands, add_manifest_option, err, out, workspace
+from ctfwarden.errors import CtfwardenError
 from ctfwarden.guard import CLIENTS, guard_stream
+from ctfwarden.workspace import MAX_KILL_REASON_LENGTH, Workspace
 
 DEFAULT_KILL_REASON = "engaged with `ctfw kill`"
 
@@ -29,19 +31,34 @@ def _cmd_guard(args: argparse.Namespace) -> int:
 
 def _cmd_kill(args: argparse.Namespace) -> int:
     target = workspace(args)
-    target.engage_kill_switch(args.reason, now=datetime.now(UTC))
+    now = datetime.now(UTC)
+    target.engage_kill_switch(args.reason, now=now)
     out(f"kill switch engaged: agent shell and fetch calls are blocked ({target.root})")
     out("release it with `ctfw resume`")
+    reason = args.reason[:MAX_KILL_REASON_LENGTH]
+    _record_or_warn(target, "kill.engage", {"reason": reason}, now, "the kill switch is engaged")
     return EXIT_OK
 
 
 def _cmd_resume(args: argparse.Namespace) -> int:
     target = workspace(args)
+    now = datetime.now(UTC)
     if target.release_kill_switch():
         out(f"kill switch released ({target.root})")
+        _record_or_warn(target, "kill.release", {}, now, "the kill switch is released")
     else:
         out(f"kill switch was not engaged ({target.root})")
     return EXIT_OK
+
+
+def _record_or_warn(
+    target: Workspace, kind: str, data: dict[str, str], now: datetime, done: str
+) -> None:
+    """The switch itself already changed; a logging failure must not undo or hide that."""
+    try:
+        target.record(kind, data, now=now, operator=True)
+    except CtfwardenError as error:
+        err(f"warning: {done} but could not be recorded in the evidence log: {error}")
 
 
 def register(commands: Subcommands) -> None:

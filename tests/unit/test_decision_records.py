@@ -18,6 +18,7 @@ from ctfwarden.guard.log import (
 )
 from ctfwarden.guard.model import Decision, ToolCall, ToolKind, Verdict
 from ctfwarden.guard.run import run_guard
+from ctfwarden.status import engagement_status
 from ctfwarden.workspace import Workspace
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
@@ -101,6 +102,8 @@ def test_malformed_records_break_the_log(workspace: Workspace, data: dict[str, o
     record = workspace.record("guard.decision", data, now=NOW)
     with pytest.raises(EvidenceError, match="record 0 is not a valid guard decision"):
         logged_decision(record)
+    with pytest.raises(EvidenceError, match="not a valid guard decision"):
+        engagement_status(workspace.evidence_log().records())
 
 
 def test_other_kinds_are_not_decisions(workspace: Workspace) -> None:

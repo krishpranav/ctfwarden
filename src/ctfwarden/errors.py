@@ -34,3 +34,7 @@ class EvidenceError(CtfwardenError):
 
 class RecordError(CtfwardenError, ValueError):
     """A checkpoint, flag claim or operator decision is invalid or refers to nothing."""
+
+
+class OperatorError(CtfwardenError):
+    """An operator-only action was not run interactively, or was not confirmed."""
