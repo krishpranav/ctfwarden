@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ctfwarden.checkpoints import MAX_NEXT_STEPS, MAX_STEP_CHARS, MAX_SUMMARY_CHARS, save_checkpoint
 from ctfwarden.errors import EvidenceError
 from ctfwarden.evidence import EvidenceLog, clip_stored, stored_length
 from ctfwarden.workspace import Workspace
@@ -33,6 +34,18 @@ def test_stored_length_counts_escapes(text: str, length: int) -> None:
 )
 def test_clip_stored_keeps_the_longest_fitting_prefix(text: str, limit: int, clipped: str) -> None:
     assert clip_stored(text, limit) == clipped
+
+
+def test_the_largest_checkpoint_fits(manifest_file: Path) -> None:
+    workspace = Workspace.for_manifest(manifest_file)
+    checkpoint = save_checkpoint(
+        workspace,
+        stage="recon",
+        summary=ASTRAL * MAX_SUMMARY_CHARS,
+        next_steps=[ASTRAL * MAX_STEP_CHARS] * MAX_NEXT_STEPS,
+        now=NOW,
+    )
+    assert checkpoint.summary == ASTRAL * MAX_SUMMARY_CHARS
 
 
 def test_a_full_log_refuses_appends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

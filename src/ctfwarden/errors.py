@@ -30,3 +30,7 @@ class HookPayloadError(CtfwardenError):
 
 class EvidenceError(CtfwardenError):
     """The evidence log cannot be read, extended, or trusted."""
+
+
+class RecordError(CtfwardenError, ValueError):
+    """A checkpoint, flag claim or operator decision is invalid or refers to nothing."""
